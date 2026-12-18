@@ -78,6 +78,98 @@ const loginAdmin = async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+
 };
 
-export { loginAdmin, serializeAdmin };
+const getMe = async (req, res, next) => {
+    try {
+        const admin = req.admin; // This is set by the adminProtector middleware
+        res.json({
+            message: 'Admin data retrieved successfully',
+            admin: serializeAdmin(admin),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+
+const changePassword = async (req, res, next) => {
+    try {
+        const {
+            currentPassword,
+            newPassword,
+            confirmPassword,
+        } = req.body;
+
+        // Check required fields
+        if (!currentPassword || !newPassword || !confirmPassword) {
+            return res.status(400).json({
+                message:
+                    'Current password, new password, and confirmation are required',
+            });
+        }
+
+        // Check whether new password and confirmation match
+        if (newPassword !== confirmPassword) {
+            return res.status(400).json({
+                message: 'New password and confirmation do not match',
+            });
+        }
+
+        // Check minimum password length
+        if (newPassword.length < 8) {
+            return res.status(400).json({
+                message: 'New password must be at least 8 characters',
+            });
+        }
+
+        // Make sure new password is different
+        // from the current password
+        if (currentPassword === newPassword) {
+            return res.status(400).json({
+                message:
+                    'New password must be different from your current password',
+            });
+        }
+
+        // Find the currently authenticated admin
+        // +password is required because password is hidden by the model
+        const admin = await AdminModel.findById(req.admin._id)
+            .select('+password');
+
+        if (!admin) {
+            return res.status(404).json({
+                message: 'Admin not found',
+            });
+        }
+
+        // Verify current password
+        const isMatch = await bcrypt.compare(
+            currentPassword,
+            admin.password
+        );
+
+        if (!isMatch) {
+            return res.status(401).json({
+                message: 'Current password is incorrect',
+            });
+        }
+
+        // Hash the new password
+        admin.password = await bcrypt.hash(newPassword, 10);
+
+        // Save updated password
+        await admin.save();
+
+        // Success response
+        res.json({
+            message: 'Password updated successfully',
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export { loginAdmin, serializeAdmin, getMe, changePassword };
